@@ -1,0 +1,6 @@
+**/bin/
+**/obj/
+artifacts/
+publish/
+assets/F1ower.ico
+*.user
