@@ -1,0 +1,55 @@
+name: Build F1ower Windows Installer
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: windows-installer-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 25
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        with:
+          dotnet-version: 10.0.x
+      - name: Test, compile and verify Windows installer
+        shell: pwsh
+        run: |
+          $version="1.0.$env:GITHUB_RUN_NUMBER"
+          "F1OWER_VERSION=$version" >> $env:GITHUB_ENV
+          ./tools/build-windows.ps1 -Version $version -VerifyInstaller
+      - name: Preserve build reports and screenshot
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: F1ower-Windows-${{ github.run_number }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Publish installer to private repository release
+        if: success() && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference="Stop"
+          $tag="pc-v$env:F1OWER_VERSION"
+          $notes=@"
+          F1ower Windows 安装版
+          源码提交：$env:GITHUB_SHA
+          已通过核心逻辑、下载/缓存、WPF启动、安装/卸载验证。
+          实际B站播放和音频输出需在用户电脑验收。
+          "@
+          $notes | Set-Content artifacts/release-notes.txt -Encoding utf8NoBOM
+          gh release create $tag "artifacts/F1ower-Setup-$env:F1OWER_VERSION.exe" artifacts/F1ower-PC-Source.zip artifacts/SHA256SUMS.txt artifacts/BUILD-INFO.json --target $env:GITHUB_SHA --title "F1ower Windows $env:F1OWER_VERSION" --notes-file artifacts/release-notes.txt --repo $env:GITHUB_REPOSITORY
+          if($LASTEXITCODE -ne 0){throw "Release creation failed"}
