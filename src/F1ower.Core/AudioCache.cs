@@ -47,6 +47,7 @@ public sealed class AudioCache {
             bytes[..3].SequenceEqual("ID3"u8)||(bytes[0]==255&&(bytes[1]&0xe0)==0xe0);
     }
     public async Task<string> ObtainFromCandidates(Track track,IEnumerable<Uri> urls,HttpClient client,IProgress<DownloadProgress>? progress,CancellationToken ct){
+        using var overall=CancellationTokenSource.CreateLinkedTokenSource(ct);overall.CancelAfter(TimeSpan.FromMinutes(4));ct=overall.Token;
         string? last=null;int attempt=0;
         foreach(var uri in urls.Distinct().Take(8)){
             ct.ThrowIfCancellationRequested();attempt++;log.Add("下载地址",$"尝试 {attempt} · {uri.Host}");
