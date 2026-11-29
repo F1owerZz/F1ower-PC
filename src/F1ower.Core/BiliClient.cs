@@ -1,12 +1,14 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Linq;
 
 namespace F1ower.Core;
 
 public sealed class BiliClient {
     readonly HttpClient client;readonly DiagnosticLog log;
-    public const string Agent="TingyuProbe/0.1 (Android; personal playback test)";
+    public static string Agent {get;set;}="F1ower/1.1 (Windows)";
+    public static bool SessionConnected {get;set;}
     public BiliClient(HttpClient client,DiagnosticLog log){this.client=client;this.log=log;}
     public static string VideoId(string text) {
         var m=Regex.Match(text,@"(?<![A-Za-z0-9])BV[1-9A-HJ-NP-Za-km-z]{10}(?![A-Za-z0-9])");
@@ -14,9 +16,9 @@ public sealed class BiliClient {
     }
     static bool BiliHost(Uri u)=>u.Scheme=="https"&&(u.Host=="b23.tv"||u.Host=="bilibili.com"||u.Host.EndsWith(".bilibili.com",StringComparison.OrdinalIgnoreCase));
     public static bool AudioHost(Uri u)=>u.Scheme=="https"&&(u.Host.EndsWith(".bilivideo.com",StringComparison.OrdinalIgnoreCase)||u.Host.EndsWith(".bilivideo.cn",StringComparison.OrdinalIgnoreCase)||u.Host.EndsWith(".hdslb.com",StringComparison.OrdinalIgnoreCase));
-    public static HttpRequestMessage Request(Uri uri) {
+    public static HttpRequestMessage Request(Uri uri,Uri? referer=null) {
         var request=new HttpRequestMessage(HttpMethod.Get,uri);
-        request.Headers.TryAddWithoutValidation("User-Agent",Agent);request.Headers.Referrer=new Uri("https://www.bilibili.com/");
+        request.Headers.TryAddWithoutValidation("User-Agent",Agent);request.Headers.Referrer=referer??new Uri("https://www.bilibili.com/");
         return request;
     }
     public async Task<string> Resolve(string text,CancellationToken ct) {
@@ -41,8 +43,8 @@ public sealed class BiliClient {
         using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);timeout.CancelAfter(TimeSpan.FromSeconds(30));
         using var request=Request(new Uri("https://api.bilibili.com"+path));
         using var response=await client.SendAsync(request,HttpCompletionOption.ResponseHeadersRead,timeout.Token).ConfigureAwait(false);
-        log.Add("接口响应",endpoint+" HTTP "+(int)response.StatusCode);
-        if(!response.IsSuccessStatusCode)throw new IOException($"B站接口 HTTP {(int)response.StatusCode}；请稍后手动重试。");
+        log.Add("接口响应",endpoint+" HTTP "+(int)response.StatusCode+" · session="+SessionConnected);
+        if(!response.IsSuccessStatusCode)throw new IOException($"{endpoint} · B站接口 HTTP {(int)response.StatusCode}"+((int)response.StatusCode is 403 or 412?"：当前网页会话未获访问，请点“连接B站”在官方页面登录或完成验证后重试。":"；请稍后手动重试。"));
         await using var stream=await response.Content.ReadAsStreamAsync(timeout.Token).ConfigureAwait(false);
         using var body=new MemoryStream();byte[] buffer=new byte[8192];int length;
         while((length=await stream.ReadAsync(buffer,timeout.Token).ConfigureAwait(false))>0){body.Write(buffer,0,length);if(body.Length>3*1024*1024)throw new IOException("接口响应过大。");}
@@ -72,19 +74,20 @@ public sealed class BiliClient {
         List<Track> list=new();foreach(var page in pages.EnumerateArray())list.Add(new(){Bvid=bvid,Cid=page.GetProperty("cid").GetInt64(),Title=pages.GetArrayLength()>1?Text(page,"part"):title,Author=author,Seconds=page.TryGetProperty("duration",out var duration)?duration.GetInt32():0});
         if(list.Count==0)throw new IOException("没有可播放分P。");return list;
     }
-    public static Uri PickAudio(JsonElement data) {
+    public static List<Uri> PickAudioCandidates(JsonElement data) {
         if(!data.TryGetProperty("dash",out var dash)||!dash.TryGetProperty("audio",out var audio)||audio.ValueKind!=JsonValueKind.Array)throw new IOException("该内容没有返回独立音轨，或需要平台登录/授权。");
-        Uri? fallback=null;
-        foreach(var item in audio.EnumerateArray()){
-            string text=Text(item,"baseUrl");if(text.Length==0)text=Text(item,"base_url");
-            if(!Uri.TryCreate(text,UriKind.Absolute,out var uri)||!AudioHost(uri))continue;
-            if(Text(item,"codecs").StartsWith("mp4a",StringComparison.Ordinal))return uri;
-            fallback??=uri;
+        List<Uri> result=new();HashSet<string> seen=new(StringComparer.Ordinal);
+        foreach(var item in audio.EnumerateArray().OrderByDescending(item=>Text(item,"codecs").StartsWith("mp4a",StringComparison.Ordinal))){
+            List<string> texts=new();string primary=Text(item,"baseUrl");if(primary.Length==0)primary=Text(item,"base_url");texts.Add(primary);
+            foreach(string name in new[]{"backupUrl","backup_url"})if(item.TryGetProperty(name,out var backups)&&backups.ValueKind==JsonValueKind.Array)texts.AddRange(backups.EnumerateArray().Where(v=>v.ValueKind==JsonValueKind.String).Select(v=>v.GetString()??""));
+            foreach(string text in texts)if(Uri.TryCreate(text,UriKind.Absolute,out var uri)&&AudioHost(uri)&&seen.Add(uri.AbsoluteUri)){result.Add(uri);if(result.Count>=8)return result;}
         }
-        return fallback??throw new IOException("未返回可用音轨。");
+        if(result.Count==0)throw new IOException("平台未返回可用的HTTPS音轨地址。");return result;
     }
-    public async Task<Uri> Audio(Track track,CancellationToken ct) {
+    public static Uri PickAudio(JsonElement data)=>PickAudioCandidates(data)[0];
+    public async Task<List<Uri>> AudioCandidates(Track track,CancellationToken ct) {
         using var doc=await Get($"/x/player/playurl?bvid={Uri.EscapeDataString(track.Bvid)}&cid={track.Cid}&fnval=16&fourk=0",ct).ConfigureAwait(false);
-        return PickAudio(doc.RootElement.GetProperty("data"));
+        var urls=PickAudioCandidates(doc.RootElement.GetProperty("data"));log.Add("音轨列表",$"平台返回 {urls.Count} 个可用地址");return urls;
     }
+    public async Task<Uri> Audio(Track track,CancellationToken ct)=>(await AudioCandidates(track,ct).ConfigureAwait(false))[0];
 }

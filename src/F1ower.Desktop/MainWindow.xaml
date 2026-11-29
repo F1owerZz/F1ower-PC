@@ -1,5 +1,5 @@
 <Window x:Class="F1ower.Desktop.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-Title="F1ower" Width="1160" Height="800" MinWidth="940" MinHeight="650" Background="{StaticResource Bg}" WindowStartupLocation="CenterScreen" PreviewKeyDown="WindowKeyDown">
+Title="F1ower" Width="1160" Height="800" MinWidth="940" MinHeight="740" Background="{StaticResource Bg}" WindowStartupLocation="CenterScreen" PreviewKeyDown="WindowKeyDown">
 <Grid>
 <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="180"/></Grid.RowDefinitions>
 <Grid.ColumnDefinitions><ColumnDefinition Width="205"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -17,6 +17,7 @@ Title="F1ower" Width="1160" Height="800" MinWidth="940" MinHeight="650" Backgrou
 <StackPanel DockPanel.Dock="Bottom" VerticalAlignment="Bottom">
 <TextBlock Text="WINDOWS EDITION" Foreground="{StaticResource Accent}" FontSize="10"/>
 <TextBlock Text="完整下载 · 离线聆听" Foreground="{StaticResource Muted}" FontSize="12" Margin="0,8,0,12"/>
+<Button Content="连接B站" Click="ConnectBili"/>
 <Button Content="导入本地音乐" Click="ImportLocal"/>
 <Button Content="退出 F1ower" Click="ExitClick" Background="Transparent"/>
 </StackPanel><Border/>
@@ -34,6 +35,7 @@ Title="F1ower" Width="1160" Height="800" MinWidth="940" MinHeight="650" Backgrou
 <Border Background="{StaticResource Card}" CornerRadius="12" Padding="20,13"><StackPanel><TextBlock x:Name="TodayTime"/><TextBlock x:Name="WeekTime" Foreground="{StaticResource Muted}" Margin="0,8,0,0"/></StackPanel></Border>
 </StackPanel>
 <StackPanel x:Name="SettingsPanel" Grid.Row="3" Visibility="Collapsed">
+<WrapPanel Margin="0,0,0,12"><Button Content="连接B站（官方网页）" Click="ConnectBili"/><Button Content="断开会话" Click="DisconnectBili"/><Button Content="打开B站原页面" Click="OpenBiliPage"/></WrapPanel>
 <TextBlock Text="下载目录" FontSize="18" Margin="0,0,0,8"/><TextBlock x:Name="DownloadPathLabel" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,0,0,10"/>
 <WrapPanel><Button Content="更改下载目录" Click="ChangeDownloadDirectory"/><Button Content="打开下载目录" Click="OpenDownloadDirectory"/><Button Content="查看 / 复制诊断" Click="ShowDiagnostics"/></WrapPanel>
 <TextBlock Text="更换目录不会搬移原有文件。已下载内容可离线播放；首次播放需要等待下载完成。" TextWrapping="Wrap" Foreground="{StaticResource Muted}" Margin="0,18,0,12"/>
@@ -65,3 +67,4 @@ Title="F1ower" Width="1160" Height="800" MinWidth="940" MinHeight="650" Backgrou
 </Grid></Border>
 </Grid>
 </Window>
+

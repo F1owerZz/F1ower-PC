@@ -40,14 +40,14 @@ public partial class MainWindow {
                 if(cache.Cached(track) is string cached){path=cached;App.Log.Add("离线命中",track.Title);}
                 else{
                     Status("获取音轨地址…");
-                    var uri=await bili.Audio(track,ct);ct.ThrowIfCancellationRequested();
+                    var urls=await bili.AudioCandidates(track,ct);ct.ThrowIfCancellationRequested();
                     long lastLog=0;
                     var progress=new Progress<DownloadProgress>(p=>{
                         if(serial!=generation)return;DownloadBar.IsIndeterminate=p.Total<=0;if(p.Total>0){DownloadBar.Maximum=100;DownloadBar.Value=Math.Min(100,p.Bytes*100.0/p.Total);}
                         Status((pauseAfterLoad?"下载中，完成后保持暂停 · ":"下载后播放 · ")+p.Label);
                         if(Environment.TickCount64-lastLog>=5000){App.Log.Add("下载进度",p.Label);lastLog=Environment.TickCount64;}
                     });
-                    path=await cache.Obtain(track,uri,client,progress,ct);
+                    path=await cache.ObtainFromCandidates(track,urls,client,progress,ct);
                 }
             }
             ct.ThrowIfCancellationRequested();if(serial!=generation)return;
@@ -155,3 +155,4 @@ public partial class MainWindow {
     void SeekEnd(object sender,MouseButtonEventArgs e){if(ready&&player!=null){player.Position=TimeSpan.FromMilliseconds(PositionSlider.Value);lastMovement=Environment.TickCount64;meter.Begin(Environment.TickCount64);}dragging=false;}
     void VolumeChanged(object sender,RoutedPropertyChangedEventArgs<double> e){if(store==null)return;store.State.Volume=e.NewValue;if(player!=null)player.Volume=e.NewValue;SafeSave();}
 }
+

@@ -30,6 +30,12 @@ public partial class App:Application {
                     try{
                         await System.Threading.Tasks.Task.Delay(1000);
                         window.UpdateLayout();
+                        var testSession=new BrowserSession{Agent="synthetic-test",Cookies=new(){new BrowserCookie{Name="probe",Value="synthetic-secret",Domain=".bilibili.com"}}};
+                        SessionVault.Save(DataRoot,testSession);
+                        if(SessionVault.Load(DataRoot)?.Cookies[0].Value!="synthetic-secret"||System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(DataRoot,"session.bin"))).Contains("synthetic-secret"))throw new Exception("Session protection failed");
+                        var jar=new System.Net.CookieContainer();testSession.Apply(jar);
+                        if(jar.GetCookieHeader(new Uri("https://example.com/")).Length!=0)throw new Exception("Cookie domain scope failed");
+                        SessionVault.Delete(DataRoot);
                         if(window.ActualWidth<800||window.ActualHeight<500)throw new Exception("Window dimensions invalid");
                         if(window.FindName("Rows")==null||window.FindName("NextButton")==null||window.FindName("QueryBox")==null)throw new Exception("Required controls missing");
                         var bitmap=new RenderTargetBitmap((int)window.ActualWidth,(int)window.ActualHeight,96,96,PixelFormats.Pbgra32);bitmap.Render(window);
@@ -45,3 +51,4 @@ public partial class App:Application {
     }
     protected override void OnExit(ExitEventArgs e){mutex?.Dispose();base.OnExit(e);}
 }
+

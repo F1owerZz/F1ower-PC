@@ -4,3 +4,8 @@ artifacts/
 publish/
 assets/F1ower.ico
 *.user
+
+
+session.bin
+session.bin.tmp
+BiliBrowser/

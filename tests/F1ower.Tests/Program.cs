@@ -75,8 +75,26 @@ using var jsonHttp=new HttpClient(new FakeHandler(req=>{
 var bili=new BiliClient(jsonHttp,log);var search=await bili.Search("测试",CancellationToken.None);
 Check(search.Single().Title=="晴天 & 现场"&&search[0].Seconds==269,"search parsing");
 Check((await bili.Parts("BV1HT4y16772",CancellationToken.None)).Count==2,"multi-part parsing");
+using(var alternatives=JsonDocument.Parse("""{"dash":{"audio":[{"baseUrl":"https://a.bilivideo.com/high","backup_url":["https://b.bilivideo.cn/high","https://a.bilivideo.com/high","https://evil.test/a"],"codecs":"mp4a"},{"base_url":"https://c.bilivideo.com/low","codecs":"mp4a"}]}}""")){
+ var candidates=BiliClient.PickAudioCandidates(alternatives.RootElement);Check(candidates.Count==3&&candidates[1].Host=="b.bilivideo.cn","returned backup ordering and dedup");
+}
+Check(AudioCache.ExpectedLength(206,"bytes 0-127/128",128)==128,"full ranged response");
+await Reject(()=>{AudioCache.ExpectedLength(206,"bytes 0-15/128",16);return Task.CompletedTask;},"partial ranged response rejected");
+var fresh=track.Copy();fresh.Cid=99;int attempts=0;
+using var fallbackHttp=new HttpClient(new FakeHandler(req=>{
+ attempts++;Check(req.Headers.Referrer?.AbsoluteUri=="https://www.bilibili.com/video/BV1HT4y16772/","video referrer used");
+ Check(req.Headers.Range?.ToString()=="bytes=0-","full audio range requested");
+ if(attempts==1)return new(HttpStatusCode.Forbidden){Content=new ByteArrayContent(Array.Empty<byte>())};
+ return new(HttpStatusCode.OK){Content=new ByteArrayContent(media)};
+}));
+var fallbackFile=await cache.ObtainFromCandidates(fresh,new[]{new Uri("https://a.bilivideo.com/a"),new Uri("https://b.bilivideo.cn/a")},fallbackHttp,null,CancellationToken.None);
+Check(attempts==2&&File.Exists(fallbackFile),"403 on primary can use supplied backup");
+var limited=track.Copy();limited.Cid=100;int rateCalls=0;
+using var rateHttp=new HttpClient(new FakeHandler(_=>{rateCalls++;return new(HttpStatusCode.TooManyRequests){Content=new ByteArrayContent(Array.Empty<byte>())};}));
+await Reject(()=>cache.ObtainFromCandidates(limited,new[]{new Uri("https://a.bilivideo.com/a"),new Uri("https://b.bilivideo.cn/a")},rateHttp,null,CancellationToken.None),"rate limit not retried");Check(rateCalls==1,"respect 429 stop");
 Console.WriteLine($"PASS: {checks} queue, listening, storage, API and download checks");
 Directory.Delete(root,true);
 sealed class FakeHandler(Func<HttpRequestMessage,HttpResponseMessage> response):HttpMessageHandler{
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,CancellationToken cancellationToken){cancellationToken.ThrowIfCancellationRequested();return Task.FromResult(response(request));}
 }
+

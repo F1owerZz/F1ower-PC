@@ -25,7 +25,7 @@ jobs:
       - name: Test, compile and verify Windows installer
         shell: pwsh
         run: |
-          $version="1.0.$env:GITHUB_RUN_NUMBER"
+          $version="1.1.$env:GITHUB_RUN_NUMBER"
           "F1OWER_VERSION=$version" >> $env:GITHUB_ENV
           ./tools/build-windows.ps1 -Version $version -VerifyInstaller
       - name: Preserve build reports and screenshot
@@ -47,9 +47,10 @@ jobs:
           $notes=@"
           F1ower Windows 安装版
           源码提交：$env:GITHUB_SHA
-          已通过核心逻辑、下载/缓存、WPF启动、安装/卸载验证。
+          已通过核心逻辑、备用音轨/完整范围下载、本机会话保护、WPF启动、安装/卸载验证。
           实际B站播放和音频输出需在用户电脑验收。
           "@
           $notes | Set-Content artifacts/release-notes.txt -Encoding utf8NoBOM
           gh release create $tag "artifacts/F1ower-Setup-$env:F1OWER_VERSION.exe" artifacts/F1ower-PC-Source.zip artifacts/SHA256SUMS.txt artifacts/BUILD-INFO.json --target $env:GITHUB_SHA --title "F1ower Windows $env:F1OWER_VERSION" --notes-file artifacts/release-notes.txt --repo $env:GITHUB_REPOSITORY
           if($LASTEXITCODE -ne 0){throw "Release creation failed"}
+

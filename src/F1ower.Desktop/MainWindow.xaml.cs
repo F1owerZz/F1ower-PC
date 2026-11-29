@@ -28,6 +28,7 @@ public sealed class SongRow {
 public partial class MainWindow:Window {
     LibraryStore store=null!;
     HttpClient client=null!;
+    System.Net.CookieContainer cookies=new();
     BiliClient bili=null!;
     AudioCache cache=null!;
     DispatcherTimer timer=null!;
@@ -42,7 +43,8 @@ public partial class MainWindow:Window {
     public MainWindow(bool smoke=false){
         this.smoke=smoke;InitializeComponent();
         store=new(App.DataRoot);cache=new(store.State.DownloadDirectory,App.Log);cache.CleanPartials();
-        client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false}){Timeout=Timeout.InfiniteTimeSpan};
+        try{SessionVault.Load(App.DataRoot)?.Apply(cookies);}catch(Exception error){App.Log.Add("会话恢复失败",error.GetType().Name);}
+        client=new HttpClient(new HttpClientHandler{AllowAutoRedirect=false,CookieContainer=cookies,UseCookies=true}){Timeout=Timeout.InfiniteTimeSpan};
         bili=new(client,App.Log);VolumeSlider.Value=store.State.Volume;
         timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(500)};timer.Tick+=Tick;timer.Start();
         Closing+=WindowClosing;Closed+=WindowClosed;
@@ -167,6 +169,18 @@ public partial class MainWindow:Window {
         if(dialog.ShowDialog(this)!=true)return;
         try{var next=new AudioCache(dialog.FolderName,App.Log);store.State.DownloadDirectory=next.DirectoryPath;cache=next;SafeSave();RefreshLibrary();}catch(Exception error){Notify("目录不可用："+error.Message);}
     }
+    void ConnectBili(object sender,RoutedEventArgs e){
+        if(fetching){Notify("请先停止下载，再连接会话。");return;}
+        lookup?.Cancel();var dialog=new BiliSessionWindow(active!=null&&!active.IsLocal?"https://www.bilibili.com/video/"+BiliClient.VideoId(active.Bvid)+"/":"https://www.bilibili.com/"){Owner=this};
+        if(dialog.ShowDialog()==true&&dialog.Result!=null){dialog.Result.Apply(cookies);SessionVault.Save(App.DataRoot,dialog.Result);App.Log.Add("B站会话","已由用户连接并本机加密保存");Status("已连接B站会话，请重新搜索或播放。平台权限仍以B站返回为准。");}
+    }
+    void DisconnectBili(object sender,RoutedEventArgs e){
+        if(fetching){Notify("请先停止下载。");return;}
+        foreach(System.Net.Cookie cookie in cookies.GetAllCookies()){cookie.Expired=true;cookies.Add(cookie);}
+        SessionVault.Delete(App.DataRoot);BiliClient.SessionConnected=false;BiliClient.Agent="F1ower/1.1 (Windows)";
+        App.Log.Add("B站会话","已断开客户端会话");Status("会话已断开。浏览器窗口的登录状态可在B站页面自行退出。");
+    }
+    void OpenBiliPage(object sender,RoutedEventArgs e){string url=active!=null&&!active.IsLocal?"https://www.bilibili.com/video/"+BiliClient.VideoId(active.Bvid)+"/":"https://search.bilibili.com/all?keyword="+Uri.EscapeDataString(QueryBox.Text.Trim());try{Process.Start(new ProcessStartInfo(url){UseShellExecute=true});}catch(Exception error){Notify(error.Message);}}
     void OpenDownloadDirectory(object sender,RoutedEventArgs e){try{Process.Start(new ProcessStartInfo(cache.DirectoryPath){UseShellExecute=true});}catch(Exception error){Notify(error.Message);}}
     void ShowDiagnostics(object sender,RoutedEventArgs e){
         string text=$"F1ower {typeof(App).Assembly.GetName().Version}\n{Environment.OSVersion}\n当前：{PlayerStatus.Text}\n\n"+App.Log.Read();
@@ -182,3 +196,4 @@ public partial class MainWindow:Window {
         else if(e.Key==Key.MediaPreviousTrack||(e.Key==Key.Left&&Keyboard.Modifiers.HasFlag(ModifierKeys.Control))){_ = Navigate(-1,false);e.Handled=true;}
     }
 }
+

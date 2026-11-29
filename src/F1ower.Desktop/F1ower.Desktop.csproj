@@ -8,4 +8,6 @@
 <Version>1.0.0</Version><PublishTrimmed>false</PublishTrimmed>
 </PropertyGroup>
 <ItemGroup><ProjectReference Include="../F1ower.Core/F1ower.Core.csproj"/></ItemGroup>
+<ItemGroup><PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" /></ItemGroup>
 </Project>
+
